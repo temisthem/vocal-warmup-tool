@@ -163,7 +163,9 @@ function buildPlan(notes, { low, high, reps, descend, chord }) {
  * one every three semitones from C2 to C7. Fetched at page load so they're
  * ready by the first press of play; decoded once the AudioContext exists.
  */
-const PIANO_GAIN = 2.4;
+// Each recording is levelled to the same peak, then scaled by the note's velocity.
+const PIANO_GAIN = 7.5;
+const PIANO_PEAK = 0.22;
 const PIANO_SAMPLES = (() => {
   const list = [];
   for (let o = 2; o <= 6; o++) {
@@ -208,10 +210,15 @@ class Player {
     if (raw === 'timeout') return; // still downloading: use the synth now, try again next play
     if (!raw) { this.piano = null; return; }
     try {
-      this.piano = await Promise.all(raw.map(async (s) => ({
-        midi: s.midi,
-        buffer: await this.ctx.decodeAudioData(s.data.slice(0)),
-      })));
+      this.piano = await Promise.all(raw.map(async (s) => {
+        const buffer = await this.ctx.decodeAudioData(s.data.slice(0));
+        let peak = 0;
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          const d = buffer.getChannelData(c);
+          for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+        }
+        return { midi: s.midi, buffer, level: PIANO_PEAK / (peak || 1) };
+      }));
     } catch {
       this.piano = null;
     }
@@ -231,7 +238,7 @@ class Player {
     src.buffer = s.buffer;
     src.playbackRate.value = Math.pow(2, (midi - s.midi) / 12);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(vel * PIANO_GAIN, t);
+    g.gain.setValueAtTime(vel * PIANO_GAIN * s.level, t);
     g.gain.setTargetAtTime(0, t + dur, 0.09); // damper
     src.connect(g).connect(this.bus);
     src.start(t);
