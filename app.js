@@ -157,6 +157,26 @@ function buildPlan(notes, { low, high, reps, descend, chord }) {
 }
 
 /* ---------- Audio ---------- */
+
+/*
+ * Piano: Salamander Grand Piano recordings (Alexander Holm, CC BY 3.0),
+ * one every three semitones from C2 to C7. Fetched at page load so they're
+ * ready by the first press of play; decoded once the AudioContext exists.
+ */
+const PIANO_GAIN = 2.4;
+const PIANO_SAMPLES = (() => {
+  const list = [];
+  for (let o = 2; o <= 6; o++) {
+    for (const [n, pc] of [['C', 0], ['Ds', 3], ['Fs', 6], ['A', 9]]) list.push({ file: `${n}${o}.mp3`, midi: 12 * (o + 1) + pc });
+  }
+  list.push({ file: 'C7.mp3', midi: 96 });
+  return list;
+})();
+const pianoFetch = Promise.all(PIANO_SAMPLES.map((s) =>
+  fetch(`samples/piano/${s.file}`)
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then((data) => ({ midi: s.midi, data }))
+)).catch(() => null);
 class Player {
   constructor() {
     this.ctx = null;
@@ -181,7 +201,45 @@ class Player {
     this.wave = this.ctx.createPeriodicWave(real, imag);
   }
 
+  /** Decode the piano recordings once. Leaves `this.piano` null if they're unavailable. */
+  async loadPiano() {
+    if (this.piano !== undefined) return;
+    const raw = await Promise.race([pianoFetch, new Promise((r) => setTimeout(() => r('timeout'), 4000))]);
+    if (raw === 'timeout') return; // still downloading: use the synth now, try again next play
+    if (!raw) { this.piano = null; return; }
+    try {
+      this.piano = await Promise.all(raw.map(async (s) => ({
+        midi: s.midi,
+        buffer: await this.ctx.decodeAudioData(s.data.slice(0)),
+      })));
+    } catch {
+      this.piano = null;
+    }
+  }
+
   tone(midi, t, dur, vel) {
+    if (this.piano) return this.pianoTone(midi, t, dur, vel);
+    this.synthTone(midi, t, dur, vel);
+  }
+
+  /** Nearest recorded note, pitch-shifted (at most 1.5 semitones) to the target. */
+  pianoTone(midi, t, dur, vel) {
+    const ctx = this.ctx;
+    let s = this.piano[0];
+    for (const p of this.piano) if (Math.abs(p.midi - midi) < Math.abs(s.midi - midi)) s = p;
+    const src = ctx.createBufferSource();
+    src.buffer = s.buffer;
+    src.playbackRate.value = Math.pow(2, (midi - s.midi) / 12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vel * PIANO_GAIN, t);
+    g.gain.setTargetAtTime(0, t + dur, 0.09); // damper
+    src.connect(g).connect(this.bus);
+    src.start(t);
+    src.stop(t + dur + 0.8);
+    src.onended = () => g.disconnect();
+  }
+
+  synthTone(midi, t, dur, vel) {
     const ctx = this.ctx;
     const f = 440 * Math.pow(2, (midi - 69) / 12);
     const osc = ctx.createOscillator();
@@ -204,9 +262,16 @@ class Player {
   }
 
   async play(events, handlers) {
+    if (this.loading) return;
     this.init();
     this.halt();
-    if (this.ctx.state !== 'running') await this.ctx.resume();
+    this.loading = true;
+    try {
+      if (this.ctx.state !== 'running') await this.ctx.resume();
+      await this.loadPiano();
+    } finally {
+      this.loading = false;
+    }
     this.events = events;
     this.handlers = handlers || {};
     this.i = 0;
@@ -481,7 +546,6 @@ function renderExercise(ex) {
           <button class="stop-btn" id="stop" aria-label="Stop" disabled>${ICONS.stop}</button>
         </div>
         <p class="summary" id="summary"></p>
-        <p class="kbd-hint"><kbd>Space</kbd> play/pause</p>
       </section>
 
       <section class="card settings" aria-label="Exercise settings">
@@ -504,11 +568,10 @@ function renderExercise(ex) {
         </div>
 
         <div class="setting">
-          <div class="label"><h2 id="reps-h">Reps per key</h2></div>
+          <div class="label"><h2 id="reps-h">Repeats</h2></div>
           <div class="segmented" role="radiogroup" aria-labelledby="reps-h">
             ${[1, 2, 3].map((n) => `<button role="radio" data-reps="${n}" aria-checked="${p.reps === n}" tabindex="${p.reps === n ? 0 : -1}">${n}×</button>`).join('')}
           </div>
-          <p class="seg-help" id="reps-help"></p>
         </div>
 
         <div class="setting">
@@ -588,9 +651,6 @@ function updateExercise() {
     b.setAttribute('aria-checked', on);
     b.tabIndex = on ? 0 : -1;
   });
-  const seq = repeatPattern(v.ex.notes, p.reps).degrees;
-  $('#reps-help').hidden = p.reps === 1;
-  $('#reps-help').textContent = `Each key: ${degreesText(seq)}`;
 
   const plan = currentPlan();
   const keys = plan.roots.length;
