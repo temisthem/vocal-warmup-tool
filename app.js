@@ -21,19 +21,19 @@ const MAX_NAME = 30;
 const BPM_MIN = 40, BPM_MAX = 200, BPM_DEFAULT = 100;
 
 const VOICES = [
-  { id: 'soprano',   name: 'Soprano',       low: 60, high: 84, icon: '🌸' }, // C4–C6
-  { id: 'mezzo',     name: 'Mezzo-soprano', low: 57, high: 81, icon: '🌷' }, // A3–A5
-  { id: 'contralto', name: 'Contralto',     low: 53, high: 77, icon: '🍇' }, // F3–F5
-  { id: 'tenor',     name: 'Tenor',         low: 48, high: 72, icon: '🌿' }, // C3–C5
-  { id: 'baritone',  name: 'Baritone',      low: 45, high: 69, icon: '🍂' }, // A2–A4
-  { id: 'bass',      name: 'Bass',          low: 40, high: 64, icon: '🌰' }, // E2–E4
+  { id: 'soprano',   name: 'Soprano',       low: 60, high: 84 }, // C4–C6
+  { id: 'mezzo',     name: 'Mezzo-soprano', low: 57, high: 81 }, // A3–A5
+  { id: 'contralto', name: 'Contralto',     low: 53, high: 77 }, // F3–F5
+  { id: 'tenor',     name: 'Tenor',         low: 48, high: 72 }, // C3–C5
+  { id: 'baritone',  name: 'Baritone',      low: 45, high: 69 }, // A2–A4
+  { id: 'bass',      name: 'Bass',          low: 40, high: 64 }, // E2–E4
 ];
 
 const PRESETS = [
   { id: 'pentascale',      name: 'Pentascale',      notes: [1, 2, 3, 4, 5, 4, 3, 2, 1] },
   { id: 'arpeggio',        name: 'Arpeggio',        notes: [1, 3, 5, 8, 5, 3, 1] },
-  { id: 'broken-arpeggio', name: 'Broken Arpeggio', notes: [1, 5, 3, 8, 5, 3, 1] },
-  { id: 'rossini',         name: 'Rossini Scale',   notes: [1, 3, 5, 8, 10, 12, 11, 9, 7, 5, 4, 2, 1] },
+  { id: 'broken-arpeggio', name: 'Broken arpeggio', notes: [1, 5, 3, 8, 5, 3, 1] },
+  { id: 'rossini',         name: 'Rossini scale',   notes: [1, 3, 5, 8, 10, 12, 11, 9, 7, 5, 4, 2, 1] },
 ];
 
 /* ---------- Cookie storage ---------- */
@@ -311,7 +311,7 @@ function toast(msg) {
 function confirmDelete(name) {
   const dlg = $('#dialog');
   $('#dialog-title').textContent = `Delete “${name}”?`;
-  $('#dialog-body').textContent = 'This custom exercise will be removed from this browser. This can’t be undone.';
+  $('#dialog-body').textContent = 'This can’t be undone.';
   return new Promise((resolve) => {
     dlg.returnValue = '';
     dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
@@ -370,7 +370,7 @@ function highlightBubble(pos) {
 function formatDuration(sec) {
   sec = Math.round(sec);
   const m = Math.floor(sec / 60), s = sec % 60;
-  return m ? `${m} min${s ? ` ${s} s` : ''}` : `${s} s`;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 function updateVoiceChip() {
@@ -378,7 +378,7 @@ function updateVoiceChip() {
   const v = voice();
   if (!v) { chip.hidden = true; return; }
   chip.hidden = false;
-  chip.innerHTML = `<span aria-hidden="true">${v.icon}</span> ${esc(v.name)} <span class="chip-range">${noteName(v.low)}–${noteName(v.high)}</span>`;
+  chip.innerHTML = `${esc(v.name)} <span class="chip-range">${noteName(v.low)}–${noteName(v.high)}</span>`;
   chip.setAttribute('aria-label', `Voice type: ${v.name}, ${noteName(v.low)} to ${noteName(v.high)}. Change voice type`);
 }
 
@@ -387,29 +387,36 @@ function updateVoiceChip() {
    ===================================================================== */
 
 /* ---------- Voice picker ---------- */
+
+/** Where a range sits on the C2–C6 span, drawn as a small bar under each voice. */
+function rangeBar(low, high) {
+  const lo = 36, hi = 84;
+  const l = ((low - lo) / (hi - lo)) * 100, w = ((high - low) / (hi - lo)) * 100;
+  return `<span class="range-bar" aria-hidden="true"><span style="left:${l}%;width:${w}%"></span></span>`;
+}
 function renderVoice() {
   const current = voice();
   state.view = { type: 'voice' };
   viewEl.innerHTML = `
-    <section class="card welcome">
-      ${current ? `<a class="back" href="#/">${ICONS.back} Back</a>` : '<p class="eyebrow">Welcome</p>'}
-      <h1>${current ? 'Change your voice type' : 'Let’s find your voice 🎶'}</h1>
-      <p>Pick the voice type closest to yours. It sets the starting range for every exercise — you can still fine-tune notes anytime.</p>
+    ${current ? `<a class="back" href="#/">${ICONS.back} Exercises</a>` : ''}
+    <section class="welcome">
+      <h1>${current ? 'Voice type' : 'What do you sing?'}</h1>
+      <p>This sets your starting range. You can change any note later.</p>
       <div class="voice-grid" role="group" aria-label="Voice types">
         ${VOICES.map((v) => `
           <button class="voice-card" data-voice="${v.id}" aria-pressed="${current && current.id === v.id}">
-            <span class="icon" aria-hidden="true">${v.icon}</span>
             <span class="name">${v.name}</span>
-            <span class="range">${noteName(v.low)} – ${noteName(v.high)}</span>
+            <span class="range">${noteName(v.low)}–${noteName(v.high)}</span>
+            ${rangeBar(v.low, v.high)}
           </button>`).join('')}
       </div>
-      <p class="hint">Not sure? Pick the one where singing feels most comfortable — you can adjust notes anytime.</p>
+      <p class="hint">Not sure? Pick where you’re comfortable.</p>
     </section>`;
 }
 
 function chooseVoice(id) {
   state.voiceId = id;
-  if (!Store.set('vwt_voice', id)) toast('Couldn’t save to cookies — your choice will last for this visit only.');
+  if (!Store.set('vwt_voice', id)) toast('Couldn’t save. Your voice type resets when you close this tab.');
   updateVoiceChip();
   if (location.hash === '#/') route();
   else location.hash = '#/';
@@ -429,25 +436,15 @@ function renderHome() {
       ${e.custom ? `<button class="icon-btn" data-delete="${esc(e.id)}" aria-label="Delete ${esc(e.name)}">${ICONS.trash}</button>` : ''}
     </li>`;
   viewEl.innerHTML = `
-    <section class="card hello">
-      <div class="bubble-icon" aria-hidden="true">${v.icon}</div>
-      <div>
-        <h1>Ready to warm up?</h1>
-        <p>Pick an exercise. It’s set to your ${esc(v.name.toLowerCase())} range (${noteName(v.low)}–${noteName(v.high)}).</p>
-      </div>
-    </section>
-    <h2 class="section-title">Exercises</h2>
+    <header class="page-head">
+      <h1>Exercises</h1>
+      <p>Set to your ${esc(v.name.toLowerCase())} range, ${noteName(v.low)}–${noteName(v.high)}.</p>
+    </header>
     <ul class="ex-grid">
       ${PRESETS.map(card).join('')}
       ${state.custom.map(card).join('')}
-      <li>
-        <a class="ex-card create" href="#/create">
-          <span class="plus" aria-hidden="true">+</span>
-          <h3 style="padding:0">Create your own</h3>
-          <p class="degrees">Build a pattern with the number pad</p>
-        </a>
-      </li>
-    </ul>`;
+    </ul>
+    <div class="new-row"><a class="btn btn-primary" href="#/create"><span aria-hidden="true">+</span> New exercise</a></div>`;
 }
 
 async function deleteExercise(id) {
@@ -474,8 +471,8 @@ function renderExercise(ex) {
         <p class="degrees">${degreesText(ex.notes)}</p>
         ${contourHTML(ex.notes)}
         <div class="now">
-          <div class="key" id="now-key">Ready when you are</div>
-          <div class="sub" id="now-sub">Press play to begin</div>
+          <div class="key" id="now-key"></div>
+          <div class="sub" id="now-sub">&nbsp;</div>
         </div>
         <p class="warn" id="warn" hidden></p>
         <p class="sr-only" id="sr-status" role="status"></p>
@@ -483,19 +480,18 @@ function renderExercise(ex) {
           <button class="play-btn" id="play" aria-label="Play" aria-keyshortcuts="Space">${ICONS.play}</button>
           <button class="stop-btn" id="stop" aria-label="Stop" disabled>${ICONS.stop}</button>
         </div>
-        <div class="transport-labels" aria-hidden="true"><span id="play-label">Play</span><span>Stop</span></div>
         <p class="summary" id="summary"></p>
-        <p class="kbd-hint">Press <kbd>Space</kbd> to play or pause</p>
+        <p class="kbd-hint"><kbd>Space</kbd> play/pause</p>
       </section>
 
       <section class="card settings" aria-label="Exercise settings">
         <div class="setting">
           <div class="label"><h2>Range</h2></div>
           <div class="range-row">
-            ${stepperHTML('low', 'Lowest note')}
-            ${stepperHTML('high', 'Highest note')}
+            ${stepperHTML('low', 'Lowest')}
+            ${stepperHTML('high', 'Highest')}
           </div>
-          <button class="btn btn-ghost reset-link" id="reset-range">↺ Reset to my ${esc(v.name.toLowerCase())} range</button>
+          <button class="btn btn-ghost reset-link" id="reset-range">Reset to ${noteName(v.low)}–${noteName(v.high)}</button>
         </div>
 
         <div class="setting">
@@ -508,7 +504,7 @@ function renderExercise(ex) {
         </div>
 
         <div class="setting">
-          <div class="label"><h2 id="reps-h">Repetitions</h2></div>
+          <div class="label"><h2 id="reps-h">Reps per key</h2></div>
           <div class="segmented" role="radiogroup" aria-labelledby="reps-h">
             ${[1, 2, 3].map((n) => `<button role="radio" data-reps="${n}" aria-checked="${p.reps === n}" tabindex="${p.reps === n ? 0 : -1}">${n}×</button>`).join('')}
           </div>
@@ -517,18 +513,18 @@ function renderExercise(ex) {
 
         <div class="setting">
           <label class="toggle">
-            <span class="t-text">Come back down<small>Descend to the starting key after reaching the top</small></span>
+            <span class="t-text">Come back down</span>
             <input type="checkbox" id="descend" ${p.descend ? 'checked' : ''}>
             <span class="switch" aria-hidden="true"></span>
           </label>
           <label class="toggle">
-            <span class="t-text">Starting chord<small>Play the key’s chord before each round</small></span>
+            <span class="t-text">Chord before each key</span>
             <input type="checkbox" id="chord" ${p.chord ? 'checked' : ''}>
             <span class="switch" aria-hidden="true"></span>
           </label>
         </div>
 
-        ${ex.custom ? `<div class="danger-zone"><button class="btn btn-danger" id="delete-ex">${ICONS.trash} Delete exercise</button></div>` : ''}
+        ${ex.custom ? `<div class="danger-zone"><button class="btn btn-danger" id="delete-ex">${ICONS.trash} Delete</button></div>` : ''}
       </section>
     </div>
     <div class="mini-transport" id="mini" role="group" aria-label="Playback controls">
@@ -555,9 +551,9 @@ function stepperHTML(which, cap) {
   return `<div class="stepper-wrap">
     <p class="cap" id="${which}-cap">${cap}</p>
     <div class="stepper" role="group" aria-labelledby="${which}-cap">
-      <button class="step-btn" data-step="${which}" data-dir="-1" aria-label="${cap} down a semitone">−</button>
-      <output id="${which}-val" aria-live="polite" aria-label="${cap}"></output>
-      <button class="step-btn" data-step="${which}" data-dir="1" aria-label="${cap} up a semitone">+</button>
+      <button class="step-btn" data-step="${which}" data-dir="-1" aria-label="${cap} note down a semitone">−</button>
+      <output id="${which}-val" aria-live="polite" aria-label="${cap} note"></output>
+      <button class="step-btn" data-step="${which}" data-dir="1" aria-label="${cap} note up a semitone">+</button>
     </div>
   </div>`;
 }
@@ -593,7 +589,8 @@ function updateExercise() {
     b.tabIndex = on ? 0 : -1;
   });
   const seq = repeatPattern(v.ex.notes, p.reps).degrees;
-  $('#reps-help').textContent = p.reps === 1 ? 'Sing the pattern once per key.' : `Each key: ${degreesText(seq)}`;
+  $('#reps-help').hidden = p.reps === 1;
+  $('#reps-help').textContent = `Each key: ${degreesText(seq)}`;
 
   const plan = currentPlan();
   const keys = plan.roots.length;
@@ -601,13 +598,14 @@ function updateExercise() {
   const topKey = noteName(Math.max(...plan.roots));
   const path = !plan.fits || keys === 1
     ? `Stays in ${startKey}`
-    : `Starts in ${startKey}, climbs to ${topKey}${p.descend ? ' and back down' : ''}`;
-  $('#summary').textContent = `${path} · ${keys} round${keys === 1 ? '' : 's'} · about ${formatDuration(plan.totalBeats * 60 / p.bpm)}`;
+    : `${startKey} up to ${topKey}${p.descend ? ' and back' : ''}`;
+  $('#summary').textContent = `${path} · ${keys} key${keys === 1 ? '' : 's'} · about ${formatDuration(plan.totalBeats * 60 / p.bpm)}`;
+  if (player.state === 'stopped' && !v.done) $('#now-key').textContent = `Starts in ${startKey}`;
 
   const warn = $('#warn');
   if (!plan.fits) {
     warn.hidden = false;
-    warn.textContent = `This pattern spans ${plan.span} semitones but your range is only ${v.high - v.low}. It’ll play once from ${noteName(v.low)} (up to ${noteName(plan.top)}) — try widening the range.`;
+    warn.textContent = `This needs ${plan.span} semitones; your range has ${v.high - v.low}. It’ll play once from ${noteName(v.low)}. Widen the range to climb.`;
   } else warn.hidden = true;
 }
 
@@ -615,7 +613,11 @@ function updateExercise() {
 function planChanged() {
   if (player.state !== 'stopped') {
     player.stop();
-    toast('Settings changed — press play to start again');
+    toast('Stopped. Settings changed.');
+  }
+  if (state.view.done) {
+    state.view.done = false;
+    $('#now-sub').innerHTML = '&nbsp;';
   }
   updateExercise();
 }
@@ -629,7 +631,6 @@ function syncTransport() {
     b.innerHTML = playing ? ICONS.pause : ICONS.play;
     b.setAttribute('aria-label', label);
   }
-  $('#play-label').textContent = label;
   $('#stop').disabled = $('#mini-stop').disabled = player.state === 'stopped';
 }
 
@@ -639,19 +640,20 @@ function exerciseHandlers(plan) {
   return {
     onEvent(ev) {
       const key = noteName(ev.root);
-      const round = `Round ${ev.key + 1} of ${plan.roots.length}`;
+      const round = `Key ${ev.key + 1} of ${plan.roots.length}`;
+      state.view.done = false;
       if (ev.key !== lastKey) {
         lastKey = ev.key;
-        $('#sr-status').textContent = `Key of ${key}, ${round.toLowerCase()}`;
+        $('#sr-status').textContent = `${key}, ${round.toLowerCase()}`;
       }
-      $('#mini-text').textContent = `Key of ${key} · ${ev.key + 1}/${plan.roots.length}`;
+      $('#mini-text').textContent = `${key} · ${ev.key + 1}/${plan.roots.length}`;
       if (ev.kind === 'chord') {
         highlightBubble(null);
-        $('#now-key').textContent = `Key of ${key}`;
-        $('#now-sub').textContent = `${round} · listen…`;
+        $('#now-key').textContent = key;
+        $('#now-sub').textContent = `${round} · chord`;
       } else if (ev.kind === 'note') {
         highlightBubble(ev.pos);
-        $('#now-key').textContent = `Key of ${key}`;
+        $('#now-key').textContent = key;
         $('#now-sub').textContent = `${round}${reps > 1 ? ` · rep ${ev.rep + 1} of ${reps}` : ''} · ${noteName(ev.midis[0])} (${solfege(ev.degree)})`;
       } else {
         highlightBubble(null);
@@ -659,15 +661,18 @@ function exerciseHandlers(plan) {
     },
     onEnd() {
       highlightBubble(null);
-      $('#mini-text').textContent = 'Nice work! 🎉';
-      $('#now-key').textContent = 'Nice work! 🎉';
-      $('#now-sub').textContent = 'Take a breath, then go again whenever you like';
+      const lo = noteName(plan.roots[0]), hi = noteName(Math.max(...plan.roots));
+      const n = plan.roots.length;
+      state.view.done = true;
+      $('#mini-text').textContent = 'Done';
+      $('#now-key').textContent = 'Done.';
+      $('#now-sub').textContent = n === 1 ? `1 key, ${lo}.` : `${n} keys, ${lo} to ${hi}.`;
     },
     onStop() {
       highlightBubble(null);
       $('#mini-text').textContent = state.view.ex.name;
-      $('#now-key').textContent = 'Ready when you are';
-      $('#now-sub').textContent = 'Press play to begin';
+      $('#now-sub').innerHTML = '&nbsp;';
+      updateExercise();
     },
   };
 }
@@ -683,7 +688,7 @@ async function togglePlay() {
     }
   } catch (err) {
     console.error(err);
-    toast('Sound couldn’t start in this browser');
+    toast('Couldn’t play sound in this browser.');
   }
 }
 
@@ -695,15 +700,14 @@ function renderCreate() {
     <a class="back" href="#/">${ICONS.back} Exercises</a>
     <div class="create-layout">
       <section class="card">
-        <h1 style="font-size:1.6rem;margin-bottom:16px">Create an exercise</h1>
+        <h1 class="card-title">New exercise</h1>
         <div class="field">
           <label for="ex-name">Name</label>
-          <input type="text" id="ex-name" maxlength="${MAX_NAME}" placeholder="e.g. Sirens on “oo”" value="${esc(d.name)}" autocomplete="off">
+          <input type="text" id="ex-name" maxlength="${MAX_NAME}" placeholder="Lip trill fifths" value="${esc(d.name)}" autocomplete="off">
         </div>
         <div class="seq" id="seq" aria-live="polite" aria-label="Pattern"></div>
         <p class="count" id="count"></p>
-        <h2 style="font-size:1.1rem;margin:18px 0 4px">Tap scale degrees</h2>
-        <p class="muted" style="font-size:.9rem;margin-bottom:14px">1 is the starting note, 8 is an octave up.</p>
+        <div class="pad-head"><h2>Notes</h2><p class="muted">1 = tonic, 8 = octave</p></div>
         <div class="numpad" role="group" aria-label="Scale degree number pad">
           ${Array.from({ length: MAX_DEGREE }, (_, i) => i + 1).map((n) => `
             <button data-num="${n}" class="${n >= 8 ? 'octave' : ''}" aria-label="Add ${n} (${solfege(n)})">
@@ -711,17 +715,17 @@ function renderCreate() {
             </button>`).join('')}
         </div>
         <div class="pad-actions">
-          <button class="btn" id="undo">⌫ Undo</button>
+          <button class="btn" id="undo">Undo</button>
           <button class="btn" id="clear">Clear</button>
         </div>
       </section>
       <section class="card">
-        <h2 style="font-size:1.1rem;margin-bottom:4px">Melody shape</h2>
+        <h2 class="card-sub">Shape</h2>
         <div id="create-contour"></div>
-        <p class="count" id="save-hint">Add at least 2 notes to preview or save.</p>
+        <p class="count" id="save-hint">Needs 2+ notes.</p>
         <div class="save-row">
           <button class="btn" id="preview">${ICONS.play.replace('viewBox', 'width="18" height="18" viewBox')} <span>Preview</span></button>
-          <button class="btn btn-primary" id="save">Save exercise</button>
+          <button class="btn btn-primary" id="save">Save</button>
         </div>
       </section>
     </div>`;
@@ -732,11 +736,11 @@ function updateCreate() {
   const d = state.draft;
   $('#seq').innerHTML = d.notes.length
     ? d.notes.map((n) => `<span class="chip">${n}</span>`).join('')
-    : '<span class="empty">Tap numbers to build your pattern…</span>';
+    : '<span class="empty">No notes yet</span>';
   $('#count').textContent = `${d.notes.length} / ${MAX_NOTES} notes`;
   $('#create-contour').innerHTML = d.notes.length >= 2
     ? contourHTML(d.notes)
-    : '<div class="contour contour-empty" aria-hidden="true"><span>Your melody shape appears here</span></div>';
+    : '<div class="contour contour-empty" aria-hidden="true"></div>';
   viewEl.querySelectorAll('[data-num]').forEach((b) => { b.disabled = d.notes.length >= MAX_NOTES; });
   $('#undo').disabled = $('#clear').disabled = d.notes.length === 0;
   $('#preview').disabled = $('#save').disabled = d.notes.length < 2;
@@ -762,22 +766,22 @@ function previewDraft() {
     onEvent: (ev) => highlightBubble(ev.kind === 'note' ? ev.pos : null),
     onEnd: () => highlightBubble(null),
     onStop: () => highlightBubble(null),
-  }).catch(() => toast('Sound couldn’t start in this browser'));
+  }).catch(() => toast('Couldn’t play sound in this browser.'));
 }
 
 function saveDraft() {
   const d = state.draft;
-  if (d.notes.length < 2) { toast('Add at least two notes first'); return; }
-  const name = d.name.trim() || `My exercise ${state.custom.length + 1}`;
+  if (d.notes.length < 2) { toast('Needs 2+ notes.'); return; }
+  const name = d.name.trim() || `Exercise ${state.custom.length + 1}`;
   const ex = { id: 'c' + Date.now().toString(36), name: name.slice(0, MAX_NAME), notes: d.notes.slice(), custom: true };
   const next = state.custom.concat(ex);
   if (!saveCustom(next)) {
-    toast('Out of cookie space (or cookies are blocked) — delete an exercise and try again');
+    toast('Couldn’t save. Storage is full or blocked. Delete an exercise and try again.');
     return;
   }
   state.custom = next;
   state.draft = { name: '', notes: [] };
-  toast(`Saved “${ex.name}” ✨`);
+  toast(`Saved “${ex.name}”`);
   location.hash = `#/ex/${ex.id}`;
 }
 

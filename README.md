@@ -1,6 +1,6 @@
 # Vocal Warmup Tool
 
-A cozy, lilac-themed web app for vocal warmups. Plain HTML/CSS/JS — no build step.
+A warmup player for singers. Plain HTML/CSS/JS, no build step.
 
 - Pick your voice type once (saved in a cookie) to set your default range.
 - Exercises: Pentascale, Arpeggio, Broken Arpeggio, Rossini Scale, plus your own custom patterns (also saved in cookies).
