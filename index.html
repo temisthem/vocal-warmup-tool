@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vocal Warmup Tool</title>
+  <meta name="description" content="Cozy vocal warmups — scales and arpeggios fitted to your voice range.">
+  <meta name="theme-color" content="#EADFF7">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#view">Skip to content</a>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="#/" aria-label="Vocal Warmup Tool — home">
+        <img src="icon.svg" alt="" width="40" height="40">
+        <span>Vocal Warmup Tool</span>
+      </a>
+      <a class="voice-chip" id="voice-chip" href="#/voice" hidden></a>
+    </header>
+
+    <main id="view" tabindex="-1"></main>
+
+    <footer class="footer">
+      <p>Tip: on iPhone, switch off silent mode to hear the piano. Sip some water between sets! 💧</p>
+    </footer>
+  </div>
+
+  <dialog id="dialog" class="dialog" aria-labelledby="dialog-title">
+    <form method="dialog">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-body"></p>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel">Keep it</button>
+        <button class="btn btn-danger" value="ok" id="dialog-ok">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
