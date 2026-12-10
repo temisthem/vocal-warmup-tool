@@ -224,8 +224,12 @@ class Player {
 
   schedule() {
     if (this.state !== 'playing') return;
+    this.tick(); // keeps UI/end-detection alive even when rAF is paused (hidden tab)
+    if (this.state !== 'playing') return;
     const spb = 60 / this.bpm;
-    while (this.i < this.events.length && this.nextTime < this.ctx.currentTime + 0.15) {
+    // Background tabs throttle timers to ~1/s, so schedule further ahead there.
+    const lookahead = document.hidden ? 1.6 : 0.15;
+    while (this.i < this.events.length && this.nextTime < this.ctx.currentTime + lookahead) {
       const ev = this.events[this.i];
       const dur = ev.beats * spb;
       const isChord = ev.kind === 'chord';
@@ -347,7 +351,7 @@ function sparkSVG(notes) {
 function contourHTML(notes) {
   if (!notes.length) return '<div class="contour" aria-hidden="true"></div>';
   const pts = contourPoints(notes);
-  return `<div class="contour" aria-hidden="true" style="--n:${notes.length}">
+  return `<div class="contour${notes.length > 16 ? ' dense' : ''}" aria-hidden="true" style="--n:${notes.length}">
     <div class="plot">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts.map((p) => `${p.x},${p.y}`).join(' ')}"/></svg>
       ${pts.map((p, i) => `<span class="bubble" data-pos="${i}" style="left:${p.x}%;top:${p.y}%">${p.d}</span>`).join('')}
@@ -399,7 +403,7 @@ function renderVoice() {
             <span class="range">${noteName(v.low)} – ${noteName(v.high)}</span>
           </button>`).join('')}
       </div>
-      <p class="hint">Not sure? Most women sing mezzo-soprano and most men sing baritone.</p>
+      <p class="hint">Not sure? Pick the one where singing feels most comfortable — you can adjust notes anytime.</p>
     </section>`;
 }
 
@@ -459,7 +463,8 @@ async function deleteExercise(id) {
 /* ---------- Exercise ---------- */
 function renderExercise(ex) {
   const v = voice();
-  state.view = { type: 'exercise', ex, low: v.low, high: v.high };
+  const r = state.range && state.range.voice === v.id ? state.range : v;
+  state.view = { type: 'exercise', ex, low: r.low, high: r.high };
   const p = state.prefs;
   viewEl.innerHTML = `
     <a class="back" href="#/">${ICONS.back} Exercises</a>
@@ -468,17 +473,19 @@ function renderExercise(ex) {
         <h1 id="ex-title">${esc(ex.name)}</h1>
         <p class="degrees">${degreesText(ex.notes)}</p>
         ${contourHTML(ex.notes)}
-        <div class="now" aria-live="polite">
+        <div class="now">
           <div class="key" id="now-key">Ready when you are</div>
           <div class="sub" id="now-sub">Press play to begin</div>
         </div>
+        <p class="warn" id="warn" hidden></p>
+        <p class="sr-only" id="sr-status" role="status"></p>
         <div class="transport">
-          <button class="play-btn" id="play" aria-label="Play">${ICONS.play}</button>
+          <button class="play-btn" id="play" aria-label="Play" aria-keyshortcuts="Space">${ICONS.play}</button>
           <button class="stop-btn" id="stop" aria-label="Stop" disabled>${ICONS.stop}</button>
         </div>
         <div class="transport-labels" aria-hidden="true"><span id="play-label">Play</span><span>Stop</span></div>
         <p class="summary" id="summary"></p>
-        <p class="warn" id="warn" hidden></p>
+        <p class="kbd-hint">Press <kbd>Space</kbd> to play or pause</p>
       </section>
 
       <section class="card settings" aria-label="Exercise settings">
@@ -523,17 +530,33 @@ function renderExercise(ex) {
 
         ${ex.custom ? `<div class="danger-zone"><button class="btn btn-danger" id="delete-ex">${ICONS.trash} Delete exercise</button></div>` : ''}
       </section>
+    </div>
+    <div class="mini-transport" id="mini" role="group" aria-label="Playback controls">
+      <button class="mini-btn" id="mini-play" aria-label="Play">${ICONS.play}</button>
+      <span class="mini-text" id="mini-text">${esc(ex.name)}</span>
+      <button class="mini-btn stop" id="mini-stop" aria-label="Stop" disabled>${ICONS.stop}</button>
     </div>`;
   updateExercise();
   syncTransport();
+  watchTransport();
 }
+
+/** Show the floating mini player once the main transport has scrolled out of view. */
+function watchTransport() {
+  const tr = $('.transport'), mini = $('#mini');
+  if (!tr || !mini) return;
+  const r = tr.getBoundingClientRect();
+  mini.classList.toggle('show', r.bottom < 0 || r.top > window.innerHeight);
+}
+window.addEventListener('scroll', watchTransport, { passive: true });
+window.addEventListener('resize', watchTransport);
 
 function stepperHTML(which, cap) {
   return `<div class="stepper-wrap">
     <p class="cap" id="${which}-cap">${cap}</p>
     <div class="stepper" role="group" aria-labelledby="${which}-cap">
       <button class="step-btn" data-step="${which}" data-dir="-1" aria-label="${cap} down a semitone">−</button>
-      <output id="${which}-val" aria-live="polite"></output>
+      <output id="${which}-val" aria-live="polite" aria-label="${cap}"></output>
       <button class="step-btn" data-step="${which}" data-dir="1" aria-label="${cap} up a semitone">+</button>
     </div>
   </div>`;
@@ -546,6 +569,7 @@ function currentPlan() {
 
 function updateExercise() {
   const v = state.view;
+  state.range = { voice: state.voiceId, low: v.low, high: v.high };
   const p = state.prefs;
   $('#low-val').textContent = noteName(v.low);
   $('#high-val').textContent = noteName(v.high);
@@ -600,19 +624,27 @@ function syncTransport() {
   const playBtn = $('#play');
   if (!playBtn) return;
   const playing = player.state === 'playing';
-  playBtn.innerHTML = playing ? ICONS.pause : ICONS.play;
   const label = playing ? 'Pause' : player.state === 'paused' ? 'Resume' : 'Play';
-  playBtn.setAttribute('aria-label', label);
+  for (const b of [playBtn, $('#mini-play')]) {
+    b.innerHTML = playing ? ICONS.pause : ICONS.play;
+    b.setAttribute('aria-label', label);
+  }
   $('#play-label').textContent = label;
-  $('#stop').disabled = player.state === 'stopped';
+  $('#stop').disabled = $('#mini-stop').disabled = player.state === 'stopped';
 }
 
 function exerciseHandlers(plan) {
   const reps = state.prefs.reps;
+  let lastKey = -1;
   return {
     onEvent(ev) {
       const key = noteName(ev.root);
       const round = `Round ${ev.key + 1} of ${plan.roots.length}`;
+      if (ev.key !== lastKey) {
+        lastKey = ev.key;
+        $('#sr-status').textContent = `Key of ${key}, ${round.toLowerCase()}`;
+      }
+      $('#mini-text').textContent = `Key of ${key} · ${ev.key + 1}/${plan.roots.length}`;
       if (ev.kind === 'chord') {
         highlightBubble(null);
         $('#now-key').textContent = `Key of ${key}`;
@@ -627,11 +659,13 @@ function exerciseHandlers(plan) {
     },
     onEnd() {
       highlightBubble(null);
+      $('#mini-text').textContent = 'Nice work! 🎉';
       $('#now-key').textContent = 'Nice work! 🎉';
       $('#now-sub').textContent = 'Take a breath, then go again whenever you like';
     },
     onStop() {
       highlightBubble(null);
+      $('#mini-text').textContent = state.view.ex.name;
       $('#now-key').textContent = 'Ready when you are';
       $('#now-sub').textContent = 'Press play to begin';
     },
@@ -668,14 +702,7 @@ function renderCreate() {
         </div>
         <div class="seq" id="seq" aria-live="polite" aria-label="Pattern"></div>
         <p class="count" id="count"></p>
-        <div id="create-contour"></div>
-        <div class="save-row">
-          <button class="btn" id="preview">${ICONS.play.replace('viewBox', 'width="18" height="18" viewBox')} <span>Preview</span></button>
-          <button class="btn btn-primary" id="save">Save exercise</button>
-        </div>
-      </section>
-      <section class="card">
-        <h2 style="font-size:1.1rem;margin-bottom:4px">Tap scale degrees</h2>
+        <h2 style="font-size:1.1rem;margin:18px 0 4px">Tap scale degrees</h2>
         <p class="muted" style="font-size:.9rem;margin-bottom:14px">1 is the starting note, 8 is an octave up.</p>
         <div class="numpad" role="group" aria-label="Scale degree number pad">
           ${Array.from({ length: MAX_DEGREE }, (_, i) => i + 1).map((n) => `
@@ -688,6 +715,15 @@ function renderCreate() {
           <button class="btn" id="clear">Clear</button>
         </div>
       </section>
+      <section class="card">
+        <h2 style="font-size:1.1rem;margin-bottom:4px">Melody shape</h2>
+        <div id="create-contour"></div>
+        <p class="count" id="save-hint">Add at least 2 notes to preview or save.</p>
+        <div class="save-row">
+          <button class="btn" id="preview">${ICONS.play.replace('viewBox', 'width="18" height="18" viewBox')} <span>Preview</span></button>
+          <button class="btn btn-primary" id="save">Save exercise</button>
+        </div>
+      </section>
     </div>`;
   updateCreate();
 }
@@ -698,10 +734,13 @@ function updateCreate() {
     ? d.notes.map((n) => `<span class="chip">${n}</span>`).join('')
     : '<span class="empty">Tap numbers to build your pattern…</span>';
   $('#count').textContent = `${d.notes.length} / ${MAX_NOTES} notes`;
-  $('#create-contour').innerHTML = d.notes.length >= 2 ? contourHTML(d.notes) : '';
+  $('#create-contour').innerHTML = d.notes.length >= 2
+    ? contourHTML(d.notes)
+    : '<div class="contour contour-empty" aria-hidden="true"><span>Your melody shape appears here</span></div>';
   viewEl.querySelectorAll('[data-num]').forEach((b) => { b.disabled = d.notes.length >= MAX_NOTES; });
   $('#undo').disabled = $('#clear').disabled = d.notes.length === 0;
-  $('#preview').disabled = d.notes.length < 2;
+  $('#preview').disabled = $('#save').disabled = d.notes.length < 2;
+  $('#save-hint').hidden = d.notes.length >= 2;
   syncPreview();
 }
 
@@ -780,8 +819,8 @@ viewEl.addEventListener('click', async (e) => {
   }
 
   if (view.type === 'exercise') {
-    if (t.id === 'play') return togglePlay();
-    if (t.id === 'stop') return player.stop();
+    if (t.id === 'play' || t.id === 'mini-play') return togglePlay();
+    if (t.id === 'stop' || t.id === 'mini-stop') return player.stop();
     if (t.dataset.step) {
       const dir = Number(t.dataset.dir);
       if (t.dataset.step === 'low') view.low = clamp(view.low + dir, MIN_NOTE, view.high);
